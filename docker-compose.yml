@@ -1,7 +1,7 @@
 # Infrastructure for the Proactive Fraud Detection demo.
 #   Kafka (KRaft) ........ localhost:9094 (host)  /  kafka:9092 (containers)
 #   Kafka UI ............. http://localhost:8085
-#   MLflow ............... http://localhost:5001
+#   MLflow ............... http://localhost:5001   (profile local-mlflow; skipped when MLflow is on Databricks)
 #   Airflow .............. http://localhost:8080   (no login: demo mode)
 # The app itself (simulator, scorer, agents, dashboard) runs on the host from .venv.
 
@@ -46,6 +46,7 @@ services:
   mlflow:
     image: ghcr.io/mlflow/mlflow:v3.18.1
     container_name: fraud-mlflow
+    profiles: ["local-mlflow"]
     ports:
       - "5001:5000"
     volumes:
@@ -74,7 +75,12 @@ services:
       AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"   # demo only: no login
       AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
       PYTHONPATH: /opt/fraud-app
-      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_TRACKING_URI: ${MLFLOW_TRACKING_URI:-http://mlflow:5000}
+      DATABRICKS_HOST: ${DATABRICKS_HOST:-}
+      DATABRICKS_TOKEN: ${DATABRICKS_TOKEN:-}
+      FRAUD_UC_CATALOG: ${FRAUD_UC_CATALOG:-}
+      FRAUD_UC_SCHEMA: ${FRAUD_UC_SCHEMA:-}
+      FRAUD_DATABRICKS_EXPERIMENT_DIR: ${FRAUD_DATABRICKS_EXPERIMENT_DIR:-}
       # Retraining reads the labelled-traffic CSV the host exports. The container never opens the
       # SQLite operational DB: WAL needs shared memory on one host, which a Docker Desktop bind
       # mount does not provide. Live agents (incl. the Sentinel) run on the host.
@@ -86,6 +92,7 @@ services:
     depends_on:
       mlflow:
         condition: service_healthy
+        required: false
 
 volumes:
   mlflow-data:

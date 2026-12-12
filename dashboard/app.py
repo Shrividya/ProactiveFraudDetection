@@ -216,7 +216,7 @@ def controls() -> None:
 refresh = st.sidebar.slider("Auto-refresh (seconds)", 0, 30, 3, help="0 = off")
 st.sidebar.markdown(
     f"- Kafka UI: [localhost:8085](http://localhost:8085)\n"
-    f"- MLflow: [{S.mlflow_uri}]({S.mlflow_uri})\n"
+    f"- MLflow: [{S.mlflow_ui_url}]({S.mlflow_ui_url})\n"
     f"- Airflow: [localhost:8080](http://localhost:8080)\n"
     f"- DB: `{S.db_path}`")
 
