@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+data/*
+!data/.gitkeep
+mlruns/
+mlartifacts/
+*.db
+.idea/
+.DS_Store
