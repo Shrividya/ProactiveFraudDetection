@@ -74,18 +74,16 @@ services:
       AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"   # demo only: no login
       AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
       PYTHONPATH: /opt/fraud-app
-      KAFKA_BOOTSTRAP: kafka:9092
       MLFLOW_TRACKING_URI: http://mlflow:5000
-      FRAUD_DB: /opt/fraud-app/data/fraud.db
-      FRAUD_AGENT_MODE: ${FRAUD_AGENT_MODE:-auto}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Retraining reads the labelled-traffic CSV the host exports. The container never opens the
+      # SQLite operational DB: WAL needs shared memory on one host, which a Docker Desktop bind
+      # mount does not provide. Live agents (incl. the Sentinel) run on the host.
+      FRAUD_LABELS: /opt/fraud-app/data/production_labels.csv
     volumes:
       - ./airflow/dags:/opt/airflow/dags
-      - ./fraud:/opt/fraud-app/fraud
-      - ./data:/opt/fraud-app/data
+      - ./fraud:/opt/fraud-app/fraud:ro
+      - ./data:/opt/fraud-app/data:ro
     depends_on:
-      kafka:
-        condition: service_healthy
       mlflow:
         condition: service_healthy
 

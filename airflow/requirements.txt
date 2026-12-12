@@ -1,6 +1,4 @@
-# Installed into the Airflow image. Keep mlflow / scikit-learn in step with requirements.txt so
-# models trained in Airflow load in the host scorer and vice versa.
-anthropic==2.20.0
-kafka-python==3.0.13
+# Installed into the Airflow image (retraining only). Keep mlflow / scikit-learn in step with
+# requirements.txt so models trained in Airflow load in the host scorer and vice versa.
 mlflow==3.18.1
 scikit-learn==1.10.0
