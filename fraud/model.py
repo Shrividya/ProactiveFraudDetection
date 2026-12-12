@@ -169,7 +169,6 @@ def train(train_hours: float = 24, valid_hours: float = 8, seed: int | None = No
         )
         version = str(info.registered_model_version)
 
-    # ---------------------------------------------------------------- champion / challenger
     client = MlflowClient()
     champ_pr, champ_version = None, None
     try:
@@ -179,7 +178,7 @@ def train(train_hours: float = 24, valid_hours: float = 8, seed: int | None = No
         from sklearn.metrics import average_precision_score
         champ_pr = float(average_precision_score(yv, champ_model.predict_proba(Xv)[:, 1]))
     except Exception:
-        pass  # no champion yet
+        pass
 
     promoted = champ_pr is None or metrics["pr_auc"] >= champ_pr + 0.002
     client.set_model_version_tag(s.model_name, version, "valid_pr_auc", f"{metrics['pr_auc']:.4f}")

@@ -75,7 +75,6 @@ class PosSimulator:
         self._ring_terminal: Terminal | None = None
         self._ring_until = 0.0
 
-    # ------------------------------------------------------------------ helpers
     def _txn(self, ts: float, card_id: str, t: Terminal, amount: float, entry: str,
              label: int, scenario: str) -> dict:
         return {
@@ -108,7 +107,6 @@ class PosSimulator:
         far = [c for c, (la, lo) in CITIES.items() if abs(la - hlat) + abs(lo - hlon) > 12]
         return self.rng.choice(far or [c for c in CITIES if c != home])
 
-    # ------------------------------------------------------------------ legit traffic
     def _reachable(self, card_id: str, t: Terminal, ts: float) -> bool:
         last = self._last_seen.get(card_id)
         if last is None:
@@ -166,7 +164,6 @@ class PosSimulator:
         self._last_seen[card_id] = (ts, t.lat, t.lon, t.city)
         self._schedule(self._txn(ts, card_id, t, amount, entry, 0, scenario))
 
-    # ------------------------------------------------------------------ attacks
     def _attack(self, ts: float) -> None:
         kind = self.rng.choices(list(ATTACK_WEIGHTS), list(ATTACK_WEIGHTS.values()))[0]
         getattr(self, f"_attack_{kind}")(ts)
@@ -243,7 +240,6 @@ class PosSimulator:
                                      self.rng.choice(["swipe", "manual_keyed", "contactless"]), 1, "high_value"))
             t_at += self.rng.uniform(10 * 60, 40 * 60)
 
-    # ------------------------------------------------------------------ driver
     def step(self) -> list[dict]:
         """Advance the simulated clock by one inter-arrival gap; return events now due."""
         self.clock += self.rng.expovariate(1.0 / self.mean_gap_s)

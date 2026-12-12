@@ -87,7 +87,6 @@ TOOLS = [
 ]
 
 
-# ---------------------------------------------------------------------- detection (analytics)
 def detect(store: Store, now_ts: float) -> list[dict]:
     findings: list[dict] = []
 
@@ -107,7 +106,7 @@ def detect(store: Store, now_ts: float) -> list[dict]:
         handled = store.handled_cards(cards, include_watch=True)  # incl. queued for / rejected by an analyst
         active = [c for c in cards if c not in handled]
         if len(active) < 2:
-            continue  # already handled in an earlier sweep
+            continue
         strong = [c["card_id"] for c in per_card
                   if c["card_id"] in active and (c["keyed"] or c["probes"] >= 2)]
         findings.append({
@@ -145,7 +144,6 @@ def detect(store: Store, now_ts: float) -> list[dict]:
     return findings
 
 
-# ---------------------------------------------------------------------- agent
 class Sentinel:
     def __init__(self, store: Store, bus=None):
         self.store, self.bus = store, bus

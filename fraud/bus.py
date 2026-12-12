@@ -131,7 +131,7 @@ class InMemoryBus:
                     self._cond.wait(timeout=0.5)
                     continue
             yield batch
-            with self._cond:  # commit
+            with self._cond:
                 for t, end in ends.items():
                     self._offsets[(group_id, t)] = end
 

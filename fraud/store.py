@@ -116,7 +116,6 @@ class Store:
         self.conn.execute(sql, params)
         self.conn.commit()
 
-    # ------------------------------------------------------------------ transactions
     def insert_txn(self, txn: dict, score: float | None, decision: str, decided_by: str,
                    reason: str, features: dict | None) -> None:
         self.x(
@@ -149,7 +148,6 @@ class Store:
         r = self.q("SELECT MAX(ts) AS m FROM transactions")
         return r[0]["m"] if r else None
 
-    # ------------------------------------------------------------------ status
     def is_card_blocked(self, card_id: str) -> dict | None:
         rows = self.q("SELECT * FROM card_status WHERE card_id=? AND status='blocked'", (card_id,))
         return rows[0] if rows else None
@@ -167,7 +165,7 @@ class Store:
 
     def watch_card(self, card_id: str, reason: str, by_agent: str, case_id: str) -> bool:
         if self.q("SELECT 1 FROM card_status WHERE card_id=?", (card_id,)):
-            return False  # already blocked or watched
+            return False
         self.x("INSERT INTO card_status VALUES (?,?,?,?,?,?)", (card_id, "watch", reason, by_agent, case_id, time.time()))
         return True
 
@@ -199,7 +197,6 @@ class Store:
         self.x("INSERT INTO merchant_watchlist VALUES (?,?,?,?,?)", (merchant_id, name, reason, case_id, time.time()))
         return True
 
-    # ------------------------------------------------------------------ cases & actions
     def save_case(self, case: dict) -> None:
         self.x(
             """INSERT OR REPLACE INTO cases (case_id, ts, kind, subject, agent_mode, verdict, risk, pattern,

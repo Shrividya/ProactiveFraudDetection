@@ -8,7 +8,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# Kafka topics -----------------------------------------------------------------
 TOPIC_TRANSACTIONS = "pos.transactions"   # raw POS authorisation requests (key = card_id)
 TOPIC_REVIEW = "fraud.review"             # grey-zone transactions held for the Investigator agent
 TOPIC_DECISIONS = "fraud.decisions"       # final decision per transaction (model or agent)
@@ -22,10 +21,8 @@ def _env(name: str, default: str) -> str:
 
 @dataclass(frozen=True)
 class Settings:
-    # Infrastructure
     kafka_bootstrap: str = field(default_factory=lambda: os.getenv("KAFKA_BOOTSTRAP", "localhost:9094"))
     mlflow_uri: str = field(default_factory=lambda: _env("MLFLOW_TRACKING_URI", "http://localhost:5001"))
-    # Databricks only
     uc_catalog: str = field(default_factory=lambda: _env("FRAUD_UC_CATALOG", "main"))
     uc_schema: str = field(default_factory=lambda: _env("FRAUD_UC_SCHEMA", "fraud"))
     databricks_experiment_dir: str = field(default_factory=lambda: _env("FRAUD_DATABRICKS_EXPERIMENT_DIR", "/Shared"))
@@ -34,7 +31,6 @@ class Settings:
     # opens the SQLite DB: SQLite WAL cannot be shared safely across the Docker VM boundary.
     labels_path: str = field(default_factory=lambda: os.getenv("FRAUD_LABELS", str(ROOT / "data" / "production_labels.csv")))
 
-    # Model registry
     model_name: str = field(default_factory=lambda: os.getenv("FRAUD_MODEL_NAME", "pos-fraud-scorer"))
     model_alias: str = "champion"
     experiment: str = field(default_factory=lambda: os.getenv("FRAUD_EXPERIMENT", "pos-fraud-detection"))
@@ -44,7 +40,6 @@ class Settings:
     review_threshold: float = field(default_factory=lambda: float(os.getenv("FRAUD_REVIEW_THRESHOLD", "0.30")))
     decline_threshold: float = field(default_factory=lambda: float(os.getenv("FRAUD_DECLINE_THRESHOLD", "0.90")))
 
-    # Agents
     agent_mode: str = field(default_factory=lambda: os.getenv("FRAUD_AGENT_MODE", "auto"))  # auto | llm | rules
     agent_model: str = field(default_factory=lambda: os.getenv("FRAUD_AGENT_MODEL", "claude-haiku-5-5"))
     agent_effort: str = field(default_factory=lambda: os.getenv("FRAUD_AGENT_EFFORT", "medium"))

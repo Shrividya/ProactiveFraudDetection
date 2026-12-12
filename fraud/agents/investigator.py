@@ -109,7 +109,6 @@ class Investigator:
         log.info("investigator ready (mode=%s, model=%s)", "llm" if self.use_llm else "rules",
                  get_settings().agent_model if self.use_llm else "-")
 
-    # ------------------------------------------------------------------ tool handlers
     def _handlers(self, txn: dict) -> dict:
         ts = txn["ts"]
         return {
@@ -120,7 +119,6 @@ class Investigator:
             "get_merchant_risk": lambda a: self.tools.get_merchant_risk(a["merchant_id"], ts),
         }
 
-    # ------------------------------------------------------------------ rules fallback
     def _rules(self, review: dict) -> tuple[dict, list[dict]]:
         txn, h = review["txn"], self._handlers(review["txn"])
         steps = []
@@ -163,7 +161,6 @@ class Investigator:
                    "notify_cardholder": decision != "APPROVE", "rationale": rationale}
         return verdict, steps
 
-    # ------------------------------------------------------------------ main entry
     def investigate(self, review: dict) -> dict | None:
         if not self.use_llm:
             return self._investigate(review)

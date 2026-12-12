@@ -34,7 +34,6 @@ class FraudTools:
         self.store = store
         self.ref = load_reference()
 
-    # ------------------------------------------------------------------ card
     def get_card_profile(self, card_id: str, as_of_ts: float) -> dict:
         card = self.ref.cards.get(card_id)
         if not card:
@@ -99,7 +98,6 @@ class FraudTools:
             "physically_feasible": kmh < 900,  # faster than a commercial flight is not
         }
 
-    # ------------------------------------------------------------------ merchant / terminal
     def get_merchant_risk(self, merchant_id: str, as_of_ts: float, hours: float = 6) -> dict:
         rows = self.store.q(
             """SELECT card_id, amount, mcc, decision, score FROM transactions

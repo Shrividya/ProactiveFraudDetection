@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from airflow.sdk import dag, task  # Airflow 3 Task SDK
+from airflow.sdk import dag, task
 
 
 @dag(
