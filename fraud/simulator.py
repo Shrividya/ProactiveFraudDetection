@@ -65,8 +65,6 @@ class PosSimulator:
         self._heap: list[tuple[float, int, dict]] = []
         self._seq = itertools.count()
         self._cards = list(self.ref.cards.values())
-        # where each genuine cardholder last paid: card -> (ts, lat, lon, city). Fraud does not
-        # move the real cardholder, so attacks never update it.
         self._last_seen: dict[str, tuple[float, float, float, str]] = {}
         self._trip: dict[str, tuple[str, float]] = {}  # card -> (city, trip ends at)
 
