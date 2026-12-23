@@ -4,6 +4,7 @@
     python -m fraud.model export         # write labelled live traffic to data/production_labels.csv
     python -m fraud.model info           # show the current champion
     python -m fraud.model check          # verify the MLflow backend (local or Databricks)
+    python -m fraud.model bench --version 8   # score an older version on the fixed benchmark
 
 The live scorer always loads `models:/pos-fraud-scorer@champion` and hot-reloads when the alias
 moves, so an Airflow retrain that beats the champion goes live without a restart.
@@ -28,6 +29,14 @@ from fraud.store import Store
 log = logging.getLogger("model")
 
 TRAIN_EPOCH = 1_780_000_000.0  # fixed simulated start so datasets are reproducible
+BENCHMARK_SEED = 1_000_000
+BENCHMARK_HOURS = 8
+BENCHMARK_VERSION = 1  # bump whenever fraud/simulator.py or fraud/features.py changes the data
+
+
+def benchmark_id() -> str:
+    s = get_settings()
+    return f"v{BENCHMARK_VERSION}-seed{BENCHMARK_SEED}-{BENCHMARK_HOURS}h-fr{s.sim_fraud_rate}-gap{s.sim_mean_gap_s}"
 
 
 def build_dataset(hours: float, seed: int) -> pd.DataFrame:
@@ -144,8 +153,11 @@ def train(train_hours: float = 24, valid_hours: float = 8, seed: int | None = No
         train_df = pd.concat([train_df, prod_df], ignore_index=True)
     # unseen seed = unseen traffic, attacks and fence merchants (the card universe is fixed)
     valid_df = build_dataset(valid_hours, seed + 50_000)
-    log.info("datasets built in %.1fs: train=%d (prod=%d) valid=%d",
-             time.time() - t0, len(train_df), len(prod_df), len(valid_df))
+    # the same data for every version: for comparing versions, not for the promotion gate
+    bench_df = build_dataset(BENCHMARK_HOURS, BENCHMARK_SEED)
+    bench_id = benchmark_id()
+    log.info("datasets built in %.1fs: train=%d (prod=%d) valid=%d bench=%d",
+             time.time() - t0, len(train_df), len(prod_df), len(valid_df), len(bench_df))
 
     params = {"max_iter": 300, "learning_rate": 0.08, "max_leaf_nodes": 31,
               "l2_regularization": 1.0, "random_state": seed}
@@ -161,6 +173,11 @@ def train(train_hours: float = 24, valid_hours: float = 8, seed: int | None = No
         pv = model.predict_proba(Xv)[:, 1]
         metrics = _metrics(yv, pv, valid_df["scenario"], s.review_threshold, s.decline_threshold)
         mlflow.log_metrics(metrics)
+        pb = model.predict_proba(bench_df[FEATURES])[:, 1]
+        bench_metrics = _metrics(bench_df["label"].to_numpy(), pb, bench_df["scenario"],
+                                 s.review_threshold, s.decline_threshold)
+        mlflow.log_metrics({f"bench_{k}": v for k, v in bench_metrics.items()})
+        mlflow.log_param("benchmark_id", bench_id)
         info = mlflow.sklearn.log_model(
             model, name="model", registered_model_name=s.model_name,
             signature=infer_signature(Xv, pv), input_example=Xv.head(3),
@@ -172,23 +189,41 @@ def train(train_hours: float = 24, valid_hours: float = 8, seed: int | None = No
     client = MlflowClient()
     champ_pr, champ_version = None, None
     try:
-        champ = client.get_model_version_by_alias(s.model_name, s.model_alias)
-        champ_version = champ.version
-        champ_model = mlflow.sklearn.load_model(f"models:/{s.model_name}@{s.model_alias}")
-        from sklearn.metrics import average_precision_score
-        champ_pr = float(average_precision_score(yv, champ_model.predict_proba(Xv)[:, 1]))
+        champ_version = str(client.get_model_version_by_alias(s.model_name, s.model_alias).version)
     except Exception:
-        pass
+        # normal on the very first run: no model carries the alias yet
+        log.warning("no champion found for %s@%s; challenger v%s will be promoted",
+                    s.model_name, s.model_alias, version, exc_info=True)
 
-    promoted = champ_pr is None or metrics["pr_auc"] >= champ_pr + 0.002
-    client.set_model_version_tag(s.model_name, version, "valid_pr_auc", f"{metrics['pr_auc']:.4f}")
+    champ_eval_failed = False
+    if champ_version is not None:
+        try:
+            champ_model = mlflow.sklearn.load_model(f"models:/{s.model_name}/{champ_version}")
+            from sklearn.metrics import average_precision_score
+            champ_pr = float(average_precision_score(yv, champ_model.predict_proba(Xv)[:, 1]))
+        except Exception:
+            champ_eval_failed = True
+            log.exception("could not score champion v%s; refusing to promote challenger v%s",
+                          champ_version, version)
+
+    if champ_eval_failed:
+        promoted = False
+    else:
+        promoted = champ_pr is None or metrics["pr_auc"] >= champ_pr + 0.002
+    # fresh_pr_auc: this run's own fresh set (what the gate used); bench_pr_auc: comparable across versions
+    client.set_model_version_tag(s.model_name, version, "fresh_pr_auc", f"{metrics['pr_auc']:.4f}")
+    client.set_model_version_tag(s.model_name, version, "bench_pr_auc", f"{bench_metrics['pr_auc']:.4f}")
+    client.set_model_version_tag(s.model_name, version, "benchmark_id", bench_id)
     client.set_model_version_tag(s.model_name, version, "challenger_vs_champion",
-                                 f"{metrics['pr_auc']:.4f} vs {champ_pr if champ_pr is None else round(champ_pr, 4)}")
+                                 f"{metrics['pr_auc']:.4f} vs "
+                                 + ("champion unscorable" if champ_eval_failed
+                                    else str(champ_pr if champ_pr is None else round(champ_pr, 4))))
     if promoted:
         client.set_registered_model_alias(s.model_name, s.model_alias, version)
     result = {"run_id": run.info.run_id, "version": version, "pr_auc": round(metrics["pr_auc"], 4),
+              "bench_pr_auc": round(bench_metrics["pr_auc"], 4), "benchmark_id": bench_id,
               "champion_version_before": champ_version, "champion_pr_auc_before": champ_pr,
-              "promoted": promoted, "metrics": {k: round(v, 4) for k, v in metrics.items()}}
+              "promoted": promoted, "champion_eval_failed": champ_eval_failed, "metrics": {k: round(v, 4) for k, v in metrics.items()}}
     log.info("training result: %s", json.dumps(result, indent=2))
     return result
 
@@ -204,6 +239,24 @@ def load_champion():
     return model, str(version)
 
 
+def score_on_benchmark(version: str) -> float:
+    """Score an existing registered version on the benchmark and tag it, so versions trained before
+    the benchmark existed can be compared too. Only the version's tags change, not its run."""
+    from sklearn.metrics import average_precision_score
+    from mlflow.tracking import MlflowClient
+
+    s = get_settings()
+    mlflow = _mlflow()
+    model = mlflow.sklearn.load_model(f"models:/{s.model_name}/{version}")
+    bench = build_dataset(BENCHMARK_HOURS, BENCHMARK_SEED)
+    pr = float(average_precision_score(bench["label"], model.predict_proba(bench[FEATURES])[:, 1]))
+    client = MlflowClient()
+    client.set_model_version_tag(s.model_name, version, "bench_pr_auc", f"{pr:.4f}")
+    client.set_model_version_tag(s.model_name, version, "benchmark_id", benchmark_id())
+    print(f"model v{version} benchmark PR-AUC {pr:.4f} ({benchmark_id()})")
+    return pr
+
+
 def champion_version() -> str | None:
     from mlflow.tracking import MlflowClient
 
@@ -217,9 +270,10 @@ def champion_version() -> str | None:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("cmd", choices=["train", "export", "info", "check"])
+    p.add_argument("cmd", choices=["train", "export", "info", "check", "bench"])
     p.add_argument("--hours", type=float, default=24)
     p.add_argument("--seed", type=int, default=None)
+    p.add_argument("--version", help="bench: the registered model version to score on the benchmark")
     args = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     s = get_settings()
@@ -231,6 +285,10 @@ def main() -> None:
         print("champion version:", champion_version())
     elif args.cmd == "check":
         check_backend()
+    elif args.cmd == "bench":
+        if not args.version:
+            p.error("bench needs --version")
+        score_on_benchmark(args.version)
 
 
 if __name__ == "__main__":

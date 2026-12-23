@@ -35,7 +35,13 @@ def fraud_model_retraining():
         verdict = "PROMOTED to champion" if result["promoted"] else "kept as challenger"
         print(f"model v{result['version']} PR-AUC {result['pr_auc']} "
               f"(champion before: v{result['champion_version_before']} "
-              f"PR-AUC {result['champion_pr_auc_before']}) -> {verdict}")
+              f"PR-AUC {result['champion_pr_auc_before']}) -> {verdict}; "
+              f"benchmark PR-AUC {result.get('bench_pr_auc')} ({result.get('benchmark_id')})")
+        if result.get("champion_eval_failed"):
+            from airflow.exceptions import AirflowFailException
+            raise AirflowFailException(
+                f"champion v{result['champion_version_before']} could not be scored; challenger "
+                f"v{result['version']} was not promoted. See the train_challenger log for the error.")
 
     report(train_challenger())
 
