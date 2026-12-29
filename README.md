@@ -4,10 +4,6 @@ Real-time card fraud detection on a **Kafka** stream of POS transactions, with a
 model, **Airflow** orchestration, and two **Claude Haiku** agents that do more than score: they
 investigate, act, and **stop fraud before it happens**.
 
-> Most fraud systems are reactive: score each transaction and decline the bad ones. Fraudsters
-> work in sequences: test a stolen card with tiny purchases, then cash it out; clone a card,
-> then make follow-on purchases; run dozens of cards through one weak terminal. This demo finds the
-> early stage of each sequence and blocks the later, expensive stage before it arrives.
 
 ## Architecture
 
